@@ -1,0 +1,10 @@
+# Cargo build output
+target/
+debug/
+**/*.rs.bk
+*.pdb
+rustc-ice-*.txt
+pkg/
+drift-music/
+*.pkg.tar.zst
+*.pkg.tar.xz
