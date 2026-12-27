@@ -13,6 +13,16 @@ For the full upstream feature set, see the preserved
 [upstream README](docs/upstream-README.md) and the upstream
 documentation in [docs/configuration.md](docs/configuration.md).
 
+## Why a fork?
+
+Upstream Drift is a great base, but we forked instead of contributing
+this work upstream because we disagree with the upstream maintainer's
+LLM policy, which effectively rules out submitting features largely
+developed with AI assistance. Rather than dilute the work or disguise
+how it was made, we publish it here independently as a standalone
+alternative for anyone who wants it. All credit for Drift itself
+belongs upstream; this fork adds only the trip visualizer.
+
 ## Trip visualizer
 
 Press `V` or type `:trip` for seven effects, drawn as ASCII
