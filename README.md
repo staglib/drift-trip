@@ -1,4 +1,5 @@
 # drift-trip
+<img width="3299" height="1321" alt="image" src="https://github.com/user-attachments/assets/ed54d6e5-f1ce-48e5-bb2c-e62c7151fc4d" />
 
 A fork of [Drift](https://github.com/drift-hq/drift) — a Vim-style
 terminal YouTube Music player (search, queue, play; no account) —
