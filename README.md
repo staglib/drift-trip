@@ -5,9 +5,11 @@ A fork of [Drift](https://github.com/drift-hq/drift) — a Vim-style
 terminal YouTube Music player (search, queue, play; no account) —
 based on upstream v1.8.0 (commit
 `cb202b542824944ae98b86b3c21bc14e9e3f13ee`, GPL-3.0-or-later, see
-[LICENSE](LICENSE)) with one addition: a fullscreen, audio-reactive
+[LICENSE](LICENSE)) with two additions: a fullscreen, audio-reactive
 "trip" visualizer drawn as dense coloured ASCII glyphs on a black
-background.
+background, and mouse navigation (click/wheel support, on by default;
+set `[ui] mouse = false` to turn it off and restore terminal text
+selection).
 
 This is an unofficial fork and is not affiliated with upstream Drift.
 For the full upstream feature set, see the preserved
@@ -22,7 +24,8 @@ LLM policy, which effectively rules out submitting features largely
 developed with AI assistance. Rather than dilute the work or disguise
 how it was made, we publish it here independently as a standalone
 alternative for anyone who wants it. All credit for Drift itself
-belongs upstream; this fork adds only the trip visualizer.
+belongs upstream; this fork adds the trip visualizer and mouse
+navigation.
 
 ## Trip visualizer
 

@@ -62,6 +62,44 @@ pub(super) fn render_rows(
     state.select(selected);
 }
 
+pub(super) fn record_body(app: &mut App, area: Rect, target: HitTarget) {
+    if !area.is_empty() {
+        app.hit_rects.push(HitRect { rect: area, target });
+    }
+}
+
+/// Record one rect per visible data row of a bordered table with a 1-row
+/// header. Must be called after the table renders, when `TableState`'s
+/// offset holds the first visible filtered position. `ids[pos]` is the
+/// track id / playlist name for filtered position `pos`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn record_rows(
+    app: &mut App,
+    inner: Rect,
+    offset: usize,
+    rows: &[usize],
+    view: View,
+    ids: &[Option<String>],
+) {
+    if inner.is_empty() {
+        return;
+    }
+    let capacity = (inner.height as usize).saturating_sub(1);
+    let end = rows.len().min(offset.saturating_add(capacity));
+    for pos in offset..end {
+        let y = inner.y + 1 + (pos - offset) as u16;
+        app.hit_rects.push(HitRect {
+            rect: Rect::new(inner.x, y, inner.width, 1),
+            target: HitTarget::Row {
+                view,
+                pos,
+                row: rows[pos],
+                id: ids.get(pos).cloned().flatten(),
+            },
+        });
+    }
+}
+
 pub(super) fn duration_text(track: &Track) -> String {
     track
         .duration
@@ -201,6 +239,7 @@ pub(super) fn empty_hint(f: &mut Frame, block: Block, area: Rect, lines: &[&str]
 }
 
 pub(super) fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect, view: View) {
+    record_body(app, area, HitTarget::ListBody);
     let panel = app.panel_layout();
     let show_album = if panel {
         area.width >= 60
@@ -270,8 +309,12 @@ pub(super) fn draw_tracks(f: &mut Frame, app: &mut App, area: Rect, view: View) 
     let liked = app.store.liked_ids();
     let shown = rows.iter().map(|&row| &tracks[row]);
     let table_rows = track_rows(shown, playing, show_album, &liked, panel);
+    let inner = block.inner(area);
     let table = track_table(table_rows, show_album, block, app.accent, panel);
     render_rows(f, table, area, &mut app.states[view.idx()], &rows);
+    let ids: Vec<Option<String>> = rows.iter().map(|&r| Some(tracks[r].id.clone())).collect();
+    let offset = app.states[view.idx()].offset();
+    record_rows(app, inner, offset, &rows, view, &ids);
 }
 
 pub(super) fn clipped(text: &str, width: usize) -> String {
@@ -352,6 +395,7 @@ pub(super) fn draw_queue_sidebar(f: &mut Frame, app: &App, area: Rect) {
 }
 
 pub(super) fn draw_history(f: &mut Frame, app: &mut App, area: Rect, most_played: bool) {
+    record_body(app, area, HitTarget::ListBody);
     let entries = app.history_data.sorted(most_played);
     let title = if most_played {
         " Most Played "
@@ -446,6 +490,7 @@ pub(super) fn draw_history(f: &mut Frame, app: &mut App, area: Rect, most_played
     }
     header.extend(["Time", "Plays"]);
     widths.extend([Constraint::Length(7), Constraint::Length(7)]);
+    let inner = block.inner(area);
     let table = Table::new(rows, widths)
         .header(Row::new(header).style(if panel {
             panel_header_style()
@@ -465,9 +510,22 @@ pub(super) fn draw_history(f: &mut Frame, app: &mut App, area: Rect, most_played
             View::RecentlyPlayed.idx()
         }],
     );
+    let view = if most_played {
+        View::MostPlayed
+    } else {
+        View::RecentlyPlayed
+    };
+    let all: Vec<usize> = (0..entries.len()).collect();
+    let ids: Vec<Option<String>> = entries
+        .iter()
+        .map(|entry| Some(entry.track.id.clone()))
+        .collect();
+    let offset = app.states[view.idx()].offset();
+    record_rows(app, inner, offset, &all, view, &ids);
 }
 
 pub(super) fn draw_open_playlist(f: &mut Frame, app: &mut App, area: Rect, name: &str) {
+    record_body(app, area, HitTarget::ListBody);
     let now = playing_marker(app);
     let playing = now.as_ref().map(|(id, marker)| (id.as_str(), *marker));
 
@@ -517,8 +575,12 @@ pub(super) fn draw_open_playlist(f: &mut Frame, app: &mut App, area: Rect, name:
     let liked = app.store.liked_ids();
     let shown = rows.iter().map(|&row| &tracks[row]);
     let table_rows = track_rows(shown, playing, show_album, &liked, panel);
+    let inner = block.inner(area);
     let table = track_table(table_rows, show_album, block, app.accent, panel);
     render_rows(f, table, area, &mut app.pl_state, &rows);
+    let ids: Vec<Option<String>> = rows.iter().map(|&r| Some(tracks[r].id.clone())).collect();
+    let offset = app.pl_state.offset();
+    record_rows(app, inner, offset, &rows, View::Playlists, &ids);
 }
 
 pub(super) fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
@@ -529,6 +591,7 @@ pub(super) fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let [left, right] =
         Layout::horizontal([Constraint::Percentage(35), Constraint::Percentage(65)]).areas(area);
+    record_body(app, left, HitTarget::ListBody);
 
     let rows = app.visible_rows();
     let mut block = Block::bordered()
@@ -589,6 +652,7 @@ pub(super) fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
             ])
         })
         .collect();
+    let inner = block.inner(left);
     let table = Table::new(
         table_rows,
         [
@@ -608,6 +672,9 @@ pub(super) fn draw_playlists(f: &mut Frame, app: &mut App, area: Rect) {
         &mut app.states[View::Playlists.idx()],
         &rows,
     );
+    let ids: Vec<Option<String>> = rows.iter().map(|&r| Some(names[r].to_string())).collect();
+    let offset = app.states[View::Playlists.idx()].offset();
+    record_rows(app, inner, offset, &rows, View::Playlists, &ids);
 
     let sel = app.selected();
     let preview_block = Block::bordered()

@@ -19,6 +19,7 @@ use std::sync::mpsc;
 mod crossfade;
 mod downloads;
 mod library;
+mod mouse;
 mod playback;
 mod trip;
 

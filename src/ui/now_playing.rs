@@ -52,7 +52,7 @@ pub(super) fn equalizer(app: &App, n: usize) -> Vec<Span<'static>> {
         .collect()
 }
 
-pub(super) fn draw_now_playing(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_now_playing(f: &mut Frame, app: &mut App, area: Rect) {
     let active = app.play_state != PlayState::Stopped;
     let mut block = Block::bordered()
         .border_type(BorderType::Rounded)
@@ -84,14 +84,16 @@ pub(super) fn draw_now_playing(f: &mut Frame, app: &App, area: Rect) {
     let [l1, l2] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(inner);
 
     let on = Style::new().fg(app.accent).bold();
+    let repeat_text = match app.repeat {
+        crate::data::model::RepeatMode::Off => "↻".to_string(),
+        m => format!("↻ {}", m.label()),
+    };
+    let sleep_text = app.sleep_label().map(|label| format!("sleep {label}"));
     let mut flags = vec![
         Span::styled("⇄", if app.shuffle { on } else { dim() }),
         Span::raw("  "),
         Span::styled(
-            match app.repeat {
-                crate::data::model::RepeatMode::Off => "↻".to_string(),
-                m => format!("↻ {}", m.label()),
-            },
+            repeat_text.clone(),
             if app.repeat != crate::data::model::RepeatMode::Off {
                 on
             } else {
@@ -99,9 +101,9 @@ pub(super) fn draw_now_playing(f: &mut Frame, app: &App, area: Rect) {
             },
         ),
     ];
-    if let Some(label) = app.sleep_label() {
+    if let Some(text) = &sleep_text {
         flags.push(Span::raw("   "));
-        flags.push(Span::styled(format!("sleep {label}"), on));
+        flags.push(Span::styled(text.clone(), on));
     }
     flags.push(Span::raw("   "));
     flags.push(Span::styled("vol ", dim()));
@@ -110,24 +112,53 @@ pub(super) fn draw_now_playing(f: &mut Frame, app: &App, area: Rect) {
     let flags_w: usize = flags.iter().map(|s| s.content.chars().count()).sum();
     let [title_area, flags_area] =
         Layout::horizontal([Constraint::Min(1), Constraint::Length(flags_w as u16)]).areas(l1);
+    // Click targets on the flags glyphs, at the same offsets the spans take.
+    {
+        let mut x = flags_area.x;
+        let shuffle_w = cell_width("⇄");
+        record_span(app, flags_area, x, shuffle_w, HitTarget::Shuffle);
+        x = x.saturating_add((shuffle_w + 2) as u16);
+        let repeat_w = cell_width(&repeat_text);
+        record_span(app, flags_area, x, repeat_w, HitTarget::Repeat);
+        x = x.saturating_add(repeat_w as u16);
+        if let Some(text) = &sleep_text {
+            x = x.saturating_add((3 + cell_width(text)) as u16);
+        }
+        x = x.saturating_add((3 + cell_width("vol ")) as u16);
+        record_span(app, flags_area, x, 5, HitTarget::VolumeBar);
+    }
     f.render_widget(Paragraph::new(Line::from(flags)), flags_area);
 
     let mut spans: Vec<Span> = vec![Span::raw(" ")];
-    match app.play_state {
-        PlayState::Loading => spans.push(Span::styled(
+    let state_spans: Vec<Span> = match app.play_state {
+        PlayState::Loading => vec![Span::styled(
             format!("{}      ", SPINNER[app.tick % SPINNER.len()]),
             Style::new().fg(Color::Yellow),
-        )),
+        )],
         PlayState::Playing => {
-            spans.extend(equalizer(app, 6));
-            spans.push(Span::raw(" "));
+            let mut v = equalizer(app, 6);
+            v.push(Span::raw(" "));
+            v
         }
-        PlayState::Paused => {
-            spans.push(Span::styled("⏸ ", Style::new().fg(Color::Yellow)));
-            spans.push(Span::raw("     "));
-        }
-        _ => {}
+        PlayState::Paused => vec![
+            Span::styled("⏸ ", Style::new().fg(Color::Yellow)),
+            Span::raw("     "),
+        ],
+        _ => Vec::new(),
+    };
+    // The play-state region toggles pause, but only while a track is
+    // actually playing or paused (stopped/loading clicks do nothing).
+    if matches!(app.play_state, PlayState::Playing | PlayState::Paused) {
+        let width: usize = state_spans.iter().map(|s| cell_width(&s.content)).sum();
+        record_span(
+            app,
+            title_area,
+            title_area.x + 1,
+            width,
+            HitTarget::PlayPause,
+        );
     }
+    spans.extend(state_spans);
     spans.push(Span::raw(" "));
     match (app.now_track(), active) {
         (Some(t), true) => {
@@ -158,7 +189,8 @@ pub(super) fn draw_now_playing(f: &mut Frame, app: &App, area: Rect) {
             "--:--".into()
         }
     );
-    let bar_w = (l2.width as usize).saturating_sub(left.chars().count() + right.chars().count());
+    let left_w = left.chars().count();
+    let bar_w = (l2.width as usize).saturating_sub(left_w + right.chars().count());
     let ratio = if app.duration > 0.0 {
         (app.position / app.duration).clamp(0.0, 1.0)
     } else {
@@ -181,6 +213,11 @@ pub(super) fn draw_now_playing(f: &mut Frame, app: &App, area: Rect) {
         });
     }
     line.push(Span::styled(right, Style::new().fg(Color::Gray)));
+    record_body(
+        app,
+        Rect::new(l2.x + left_w as u16, l2.y, bar_w as u16, l2.height),
+        HitTarget::SeekBar,
+    );
     f.render_widget(Paragraph::new(Line::from(line)), l2);
 }
 

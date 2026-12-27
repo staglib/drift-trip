@@ -164,6 +164,7 @@ pub(super) fn lyric_rows(
 }
 
 pub(super) fn draw_lyrics(f: &mut Frame, app: &mut App, area: Rect, layout: LyricsLayout) {
+    record_body(app, area, HitTarget::LyricsBody);
     let full = layout != LyricsLayout::Panel;
     let inner = if matches!(
         layout,

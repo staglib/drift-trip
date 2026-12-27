@@ -172,11 +172,23 @@ pub(super) fn draw_dock_band(f: &mut Frame, app: &mut App, area: Rect) {
     let liked = app.store.is_liked(&track.id);
     draw_track_text(f, &track, liked, title, artist);
     draw_progress(f, app, &track, bar, times);
-    f.render_widget(Paragraph::new(dock_controls(app)), controls);
+    let (controls_line, control_hits) = dock_controls(app);
+    for (offset, width, target) in control_hits {
+        record_span(
+            app,
+            controls,
+            controls.x.saturating_add(offset as u16),
+            width,
+            target,
+        );
+    }
+    f.render_widget(Paragraph::new(controls_line), controls);
 }
 
-/* Play state, shuffle, repeat, sleep timer and volume on one line. */
-pub(super) fn dock_controls(app: &App) -> Line<'static> {
+/* Play state, shuffle, repeat, sleep timer and volume on one line.
+Also returns click targets as (offset, width, target) cell ranges into
+the line, for the caller to record against its rect. */
+pub(super) fn dock_controls(app: &App) -> (Line<'static>, Vec<(usize, usize, HitTarget)>) {
     let (glyph, glyph_style) = match app.play_state {
         PlayState::Playing => ("▶", Style::new().fg(app.accent)),
         PlayState::Paused => ("⏸", Style::new().fg(Color::Yellow)),
@@ -188,16 +200,17 @@ pub(super) fn dock_controls(app: &App) -> Line<'static> {
     };
     let on = Style::new().fg(app.accent).bold();
     let repeat = crate::data::model::RepeatMode::Off;
+    let repeat_text = match app.repeat {
+        m if m == repeat => "↻".to_string(),
+        m => format!("↻ {}", m.label()),
+    };
     let mut spans = vec![
         Span::styled(glyph, glyph_style),
         Span::raw("   "),
         Span::styled("⇄", if app.shuffle { on } else { dim() }),
         Span::raw("  "),
         Span::styled(
-            match app.repeat {
-                m if m == repeat => "↻".to_string(),
-                m => format!("↻ {}", m.label()),
-            },
+            repeat_text.clone(),
             if app.repeat == repeat { dim() } else { on },
         ),
     ];
@@ -206,10 +219,32 @@ pub(super) fn dock_controls(app: &App) -> Line<'static> {
     }
     spans.push(Span::raw("   "));
     spans.extend(volume_bar(app.volume, 10, app.accent));
-    Line::from(spans)
+
+    let mut hits = Vec::new();
+    let mut x = 0usize;
+    let mut take =
+        |width: usize, target: Option<HitTarget>, hits: &mut Vec<(usize, usize, HitTarget)>| {
+            if let Some(target) = target {
+                hits.push((x, width, target));
+            }
+            x += width;
+        };
+    let playpause = matches!(app.play_state, PlayState::Playing | PlayState::Paused)
+        .then_some(HitTarget::PlayPause);
+    take(cell_width(glyph), playpause, &mut hits);
+    take(3, None, &mut hits);
+    take(cell_width("⇄"), Some(HitTarget::Shuffle), &mut hits);
+    take(2, None, &mut hits);
+    take(cell_width(&repeat_text), Some(HitTarget::Repeat), &mut hits);
+    if let Some(label) = app.sleep_label() {
+        take(cell_width(&format!("  sleep {label}")), None, &mut hits);
+    }
+    take(3, None, &mut hits);
+    take(10, Some(HitTarget::VolumeBar), &mut hits);
+    (Line::from(spans), hits)
 }
 
-pub(super) fn draw_panel_player(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_panel_player(f: &mut Frame, app: &mut App, area: Rect) {
     let block = panel_block(app);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -254,14 +289,16 @@ pub(super) fn draw_panel_player(f: &mut Frame, app: &App, area: Rect) {
     }
 
     let on = Style::new().fg(app.accent).bold();
+    let repeat_text = match app.repeat {
+        crate::data::model::RepeatMode::Off => "↻".to_string(),
+        m => format!("↻ {}", m.label()),
+    };
+    let sleep_text = app.sleep_label().map(|label| format!("  sleep {label}"));
     let mut right = vec![
         Span::styled("⇄", if app.shuffle { on } else { dim() }),
         Span::raw(" "),
         Span::styled(
-            match app.repeat {
-                crate::data::model::RepeatMode::Off => "↻".to_string(),
-                m => format!("↻ {}", m.label()),
-            },
+            repeat_text.clone(),
             if app.repeat == crate::data::model::RepeatMode::Off {
                 dim()
             } else {
@@ -269,8 +306,8 @@ pub(super) fn draw_panel_player(f: &mut Frame, app: &App, area: Rect) {
             },
         ),
     ];
-    if let Some(label) = app.sleep_label() {
-        right.push(Span::styled(format!("  sleep {label}"), on));
+    if let Some(text) = &sleep_text {
+        right.push(Span::styled(text.clone(), on));
     }
     right.push(Span::raw("  "));
     right.extend(volume_bar(app.volume, 10, app.accent));
@@ -286,6 +323,7 @@ pub(super) fn draw_panel_player(f: &mut Frame, app: &App, area: Rect) {
         Constraint::Length(side),
     ])
     .areas(inner);
+    let right_total = width_of(&right) as u16;
     f.render_widget(Paragraph::new(Line::from(left)), left_area);
     f.render_widget(
         Paragraph::new(Line::from(right)).alignment(Alignment::Right),
@@ -318,7 +356,34 @@ pub(super) fn draw_panel_player(f: &mut Frame, app: &App, area: Rect) {
         center_area,
     );
 
+    // Click targets recorded here, after `track`'s borrow has ended:
+    // play glyph (left), shuffle/repeat/volume (right-aligned spans).
+    if matches!(app.play_state, PlayState::Playing | PlayState::Paused) {
+        record_span(
+            app,
+            left_area,
+            left_area.x + 1,
+            cell_width(glyph),
+            HitTarget::PlayPause,
+        );
+    }
+    {
+        let start_x = right_area.right().saturating_sub(right_total);
+        let mut x = start_x;
+        record_span(app, right_area, x, cell_width("⇄"), HitTarget::Shuffle);
+        x = x.saturating_add(2);
+        let repeat_w = cell_width(&repeat_text);
+        record_span(app, right_area, x, repeat_w, HitTarget::Repeat);
+        x = x.saturating_add(repeat_w as u16);
+        if let Some(text) = &sleep_text {
+            x = x.saturating_add(cell_width(text) as u16);
+        }
+        x = x.saturating_add(2);
+        record_span(app, right_area, x, 10, HitTarget::VolumeBar);
+    }
+
     let bar = Rect::new(area.x + 1, area.bottom() - 1, area.width - 2, 1);
+    record_body(app, bar, HitTarget::SeekBar);
     let line = if active && duration > 0.0 {
         thin_bar(bar.width as usize, app.position / duration, app.accent)
     } else {
@@ -327,7 +392,46 @@ pub(super) fn draw_panel_player(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(Paragraph::new(line), bar);
 }
 
-pub(super) fn draw_panel_tabs(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_panel_tabs(f: &mut Frame, app: &mut App, area: Rect) {
+    // Record each tab's span (same widths as the spans below) for clicks.
+    {
+        let views = [
+            View::Results,
+            View::Queue,
+            View::Playlists,
+            View::RecentlyPlayed,
+            View::MostPlayed,
+        ];
+        let counts = [
+            app.results.len(),
+            app.queue.len(),
+            app.store.playlists.len(),
+            app.history_data.entries.len(),
+            app.history_data.entries.len(),
+        ];
+        let titles = ["Results", "Queue", "Playlists", "Recent", "Top"];
+        let widths: Vec<u16> = titles
+            .iter()
+            .zip(&counts)
+            .map(|(title, count)| {
+                (2 + cell_width(title) + 1 + cell_width(&count.to_string()) + 2) as u16
+            })
+            .collect();
+        let total: u16 = widths.iter().sum();
+        let mut x = area.x + area.width.saturating_sub(total) / 2;
+        for (view, width) in views.into_iter().zip(&widths) {
+            if x < area.right() && area.height > 0 {
+                let clipped = (*width).min(area.right() - x);
+                if clipped > 0 {
+                    app.hit_rects.push(HitRect {
+                        rect: Rect::new(x, area.y, clipped, area.height),
+                        target: HitTarget::Tab(view),
+                    });
+                }
+            }
+            x = x.saturating_add(*width);
+        }
+    }
     let titles = [
         ("Results", app.results.len()),
         ("Queue", app.queue.len()),
@@ -525,7 +629,7 @@ pub(super) fn hints(items: &[(&str, &str)], width: u16) -> Option<Line<'static>>
     (len + 4 <= width as usize).then(|| Line::from(spans).right_aligned())
 }
 
-pub(super) fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_tabs(f: &mut Frame, app: &mut App, area: Rect) {
     let activity = match (&app.busy, &app.download_status) {
         (Some(busy), Some(download)) => Some(format!("{busy} · {download}")),
         (busy, download) => busy.as_ref().or(download.as_ref()).cloned(),
@@ -556,6 +660,31 @@ pub(super) fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
         ("Recently Played", app.history_data.entries.len()),
         ("Most Played", app.history_data.entries.len()),
     ];
+    // Record each tab's span from its starting column (`tabs.x` from the
+    // layout split above, never a hardcoded offset), clipped to the rect.
+    {
+        let views = [
+            View::Results,
+            View::Queue,
+            View::Playlists,
+            View::RecentlyPlayed,
+            View::MostPlayed,
+        ];
+        let mut x = tabs.x;
+        for (view, (title, count)) in views.into_iter().zip(&titles) {
+            let width = (2 + cell_width(title) + 1 + cell_width(&count.to_string()) + 2) as u16;
+            if x < tabs.right() && tabs.height > 0 {
+                let clipped = width.min(tabs.right() - x);
+                if clipped > 0 {
+                    app.hit_rects.push(HitRect {
+                        rect: Rect::new(x, tabs.y, clipped, tabs.height),
+                        target: HitTarget::Tab(view),
+                    });
+                }
+            }
+            x = x.saturating_add(width);
+        }
+    }
     let active = Style::new()
         .fg(app.accent)
         .add_modifier(Modifier::BOLD | Modifier::UNDERLINED);

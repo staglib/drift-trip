@@ -7,7 +7,8 @@ use ratatui::widgets::{Block, BorderType, Cell, Clear, Paragraph, Row, Table, Ta
 use ratatui::Frame;
 
 use crate::app::{
-    App, Level, LyricsState, MenuAction, Mode, PlayState, SearchKind, SixelImage, View, NO_KEY,
+    App, HitRect, HitTarget, Level, LyricsState, MenuAction, Mode, PlayState, SearchKind,
+    SixelImage, View, NO_KEY,
 };
 use crate::data::model::{fmt_time, Track};
 use crate::data::store::LIKED_SONGS;
@@ -82,6 +83,7 @@ fn dim() -> Style {
 
 pub fn draw(f: &mut Frame, app: &mut App) {
     app.sixel = None;
+    app.hit_rects.clear();
     let area = f.area();
     if app.mode.is_trip() {
         draw_trip(f, app, area);
@@ -210,6 +212,19 @@ fn panel_block(app: &App) -> Block<'static> {
     Block::bordered()
         .border_type(border_type(app))
         .border_style(dim())
+}
+
+/* Record a click target over part of a span row, clipped to `area`. */
+pub(super) fn record_span(app: &mut App, area: Rect, x: u16, width: usize, target: HitTarget) {
+    if x < area.right() && area.height > 0 {
+        let clipped = (width as u16).min(area.right() - x);
+        if clipped > 0 {
+            app.hit_rects.push(HitRect {
+                rect: Rect::new(x, area.y, clipped, area.height),
+                target,
+            });
+        }
+    }
 }
 
 /* The list for whichever tab is open. */

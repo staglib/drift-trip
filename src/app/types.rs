@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use anyhow::Result;
+use ratatui::layout::Rect;
 
 use crate::data::model::{Collection, Track};
 use crate::integrations::mpris::Cmd;
@@ -229,6 +230,24 @@ pub enum MenuAction {
     AppendPlaylist,
     DeletePlaylist,
     RenamePlaylist,
+    // Global (off-row right-click) menu actions.
+    TogglePause,
+    NextTrack,
+    PrevTrack,
+    SeekBack,
+    SeekForward,
+    VolumeUp,
+    VolumeDown,
+    ShuffleToggle,
+    RepeatCycle,
+    LyricsPanelToggle,
+    LyricsOpen,
+    LayoutCycle,
+    TripToggle,
+    HelpOpen,
+    SearchOpen,
+    CommandOpen,
+    QuitApp,
 }
 
 #[derive(Clone)]
@@ -237,6 +256,68 @@ pub struct MenuItem {
     pub label: String,
     pub detail: String,
     pub action: MenuAction,
+}
+
+/// A clickable surface recorded during draw (see `App::hit_rects`).
+/// Order in the Vec is z-order: later rects win hit tests.
+#[derive(Clone, PartialEq)]
+pub enum HitTarget {
+    /// Top tab bar entry.
+    Tab(View),
+    /// One visible list row. `pos` is the filtered position,
+    /// `row` the underlying index, `id` the track id / playlist name
+    /// (identity check for double-click).
+    Row {
+        view: View,
+        pos: usize,
+        row: usize,
+        id: Option<String>,
+    },
+    /// The main list area (wheel only; clicks between rows do nothing).
+    ListBody,
+    /// The lyrics panel / fullscreen lyrics area (wheel only).
+    LyricsBody,
+    /// The help popup (clicks inside are ignored; outside closes help).
+    HelpBody,
+    /// A help page tab.
+    HelpTab(usize),
+    /// Now-playing toggles sitting on existing glyphs.
+    PlayPause,
+    Shuffle,
+    Repeat,
+    /// Progress/seek bar (click or drag to position).
+    SeekBar,
+    /// Volume bar cells (click/drag to set, wheel to step).
+    VolumeBar,
+    /// `G` menu / global menu row (index into `menu_items`).
+    MenuRow(usize),
+    /// Artist-picker row.
+    ArtistRow(usize),
+    /// Collection-picker row.
+    CollectionRow(usize),
+    /// Command-palette suggestion row (`usize::MAX` = the "run as typed"
+    /// info row shown while typing command arguments).
+    PaletteRow(usize),
+    /// Search-kind chip in the `/` palette.
+    SearchKindChip(SearchKind),
+    /// Recent-search row in the `/` palette (index into the recent list).
+    RecentRow(usize),
+    /// The red `y` span in the delete-confirmation popup.
+    ConfirmYes,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct HitRect {
+    pub rect: Rect,
+    pub target: HitTarget,
+}
+
+/// The previous left-click, for manual double-click detection:
+/// crossterm reports button presses with no click count.
+#[derive(Clone)]
+pub struct ClickIdentity {
+    pub target: HitTarget,
+    pub at: Instant,
 }
 
 pub struct Status {

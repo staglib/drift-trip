@@ -89,6 +89,10 @@ accent = \"{accent}\"
 # along the bottom (cover, progress, controls and visualizer).
 # Switch while running with :layout 1, :layout 2 or :layout 3 (Ctrl+L cycles).
 layout = {layout}
+# Mouse support: scroll wheel, click to select, double-click to play/open a
+# row, clickable tabs, right-click a row for the song menu. Set to false to
+# give the terminal its own text selection and wheel handling back.
+mouse = true
 
 [discord]
 # Show the current song in your Discord status. Create an application at

@@ -6,17 +6,21 @@ mod media;
 mod sys;
 mod ui;
 
+use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc;
+use std::time::Duration;
 
 use anyhow::Result;
 use clap::{CommandFactory, Parser};
 use clap_complete::Shell;
 use ratatui::crossterm::cursor::{MoveTo, RestorePosition, SavePosition};
-use ratatui::crossterm::event::{self, Event};
-use ratatui::crossterm::queue;
+use ratatui::crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, MouseEvent, MouseEventKind,
+};
 use ratatui::crossterm::style::Print;
+use ratatui::crossterm::{execute, queue};
 use ratatui::DefaultTerminal;
 
 use app::{App, AppEvent};
@@ -193,16 +197,30 @@ fn run(initial_query: Option<String>) -> Result<()> {
             return Err(e.into());
         }
     };
+    if app.ui.mouse {
+        // Best-effort: a terminal that refuses mouse capture must not stop
+        // the player starting keyboard-only.
+        let _ = execute!(io::stdout(), EnableMouseCapture);
+    }
     if let Ok(picker) = ratatui_image::picker::Picker::from_query_stdio() {
         app.set_image_picker(picker);
     }
+    let mouse_enabled = app.ui.mouse;
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().name() == Some("main") {
+            // ratatui's hook restores raw mode/alternate screen but knows
+            // nothing about mouse capture; release it here too.
+            if mouse_enabled {
+                let _ = execute!(io::stdout(), DisableMouseCapture);
+            }
             hook(info);
         }
     }));
     let result = event_loop(&mut terminal, &mut app, &rx);
+    if app.ui.mouse {
+        let _ = execute!(io::stdout(), DisableMouseCapture);
+    }
     ratatui::restore();
     app.shutdown();
     result
@@ -235,6 +253,7 @@ fn event_loop(
 ) -> Result<()> {
     let mut screen = (app.screen_key(), terminal.size()?);
     let mut shown_sixel = None;
+    let mut pending_mouse: VecDeque<MouseEvent> = VecDeque::new();
     while !app.should_quit {
         let current = (app.screen_key(), terminal.size()?);
         if current != screen {
@@ -245,9 +264,52 @@ fn event_loop(
         terminal.draw(|f| ui::draw(f, app))?;
         shown_sixel = show_sixel(app.sixel.take(), shown_sixel)?;
 
+        // Mouse events stashed by an earlier coalescing batch, resolved
+        // against this fresh draw. Stop as soon as one changes the screen
+        // (mode/view/layout): the rest wait for the next redraw so they can
+        // never hit-test against stale rects.
+        let batch_key = app.screen_key();
+        while let Some(m) = pending_mouse.pop_front() {
+            if app.screen_key() != batch_key {
+                pending_mouse.push_front(m);
+                break;
+            }
+            if m.kind != MouseEventKind::Moved {
+                app.on_mouse(m);
+            }
+        }
+
         if event::poll(app.poll_timeout())? {
-            if let Event::Key(key) = event::read()? {
-                app.on_key(key);
+            match event::read()? {
+                Event::Key(key) => app.on_key(key),
+                Event::Mouse(m) => {
+                    if app.screen_key() != screen.0 {
+                        pending_mouse.push_back(m);
+                    } else if m.kind != MouseEventKind::Moved {
+                        app.on_mouse(m);
+                        // Coalesce already-queued events before the next
+                        // redraw: drop pointer motion (any-motion tracking
+                        // would otherwise force a redraw per move), keep
+                        // meaningful events in order.
+                        while event::poll(Duration::ZERO)? {
+                            match event::read()? {
+                                Event::Mouse(nm) => {
+                                    if nm.kind == MouseEventKind::Moved {
+                                        continue;
+                                    }
+                                    if app.screen_key() != screen.0 {
+                                        pending_mouse.push_back(nm);
+                                        break;
+                                    }
+                                    app.on_mouse(nm);
+                                }
+                                Event::Key(key) => app.on_key(key),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         integrations::mpris::pump();

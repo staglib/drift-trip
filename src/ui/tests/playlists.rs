@@ -155,19 +155,19 @@ fn open_playlist_renders() {
         .collect();
     app.menu_sel = 19;
     let mut short = Terminal::new(TestBackend::new(60, 10)).unwrap();
-    short.draw(|f| draw_menu(f, &app, f.area())).unwrap();
+    short.draw(|f| draw_menu(f, &mut app, f.area())).unwrap();
     assert!(text(&short).contains("Option 19"));
     app.artist_opts = (0..20).map(|i| format!("Artist {i}")).collect();
     app.artist_sel = 19;
     short
-        .draw(|f| draw_artist_picker(f, &app, f.area()))
+        .draw(|f| draw_artist_picker(f, &mut app, f.area()))
         .unwrap();
     assert!(text(&short).contains("Artist 19"));
 
     app.mode = Mode::Normal;
     app.on_key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE));
     app.on_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE));
-    short.draw(|f| draw_palette(f, &app, f.area())).unwrap();
+    short.draw(|f| draw_palette(f, &mut app, f.area())).unwrap();
     assert!(text(&short).contains("help"));
 
     let _ = std::fs::remove_dir_all(&dir);

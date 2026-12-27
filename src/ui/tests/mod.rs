@@ -7,6 +7,7 @@ use std::sync::mpsc;
 
 mod artwork;
 mod layouts;
+mod mouse;
 mod playlists;
 mod trip;
 

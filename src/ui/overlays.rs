@@ -181,7 +181,7 @@ pub(super) fn cmd_info(name: &str) -> &'static str {
         .map_or("", |(_, d)| *d)
 }
 
-pub(super) fn draw_palette(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_palette(f: &mut Frame, app: &mut App, area: Rect) {
     const MAX_ROWS: usize = 8;
     let search = app.cmd_search;
     let matches = app.command_matches();
@@ -261,8 +261,13 @@ pub(super) fn draw_palette(f: &mut Frame, app: &App, area: Rect) {
     );
 
     let mut lines: Vec<Line> = Vec::new();
+    // Chip rects are collected locally and merged after the render: while
+    // `recent` (borrowed from app) is still in use, app cannot be borrowed
+    // mutably to record them inline.
+    let mut chip_hits: Vec<HitRect> = Vec::new();
     if search {
         let mut type_line = vec![Span::styled(" Search as ", dim())];
+        let mut chip_x = list.x + cell_width(" Search as ") as u16;
         for (i, kind) in SearchKind::ALL.into_iter().enumerate() {
             if i > 0 {
                 type_line.push(Span::raw("  "));
@@ -273,6 +278,17 @@ pub(super) fn draw_palette(f: &mut Frame, app: &App, area: Rect) {
                 Style::new().fg(Color::Gray)
             };
             type_line.push(Span::styled(format!(" {} ", kind.label()), style));
+            let chip_w = cell_width(kind.label()) + 2;
+            if chip_x < list.right() && list.height > 0 {
+                let clipped = (chip_w as u16).min(list.right() - chip_x);
+                if clipped > 0 {
+                    chip_hits.push(HitRect {
+                        rect: Rect::new(chip_x, list.y, clipped, list.height),
+                        target: HitTarget::SearchKindChip(kind),
+                    });
+                }
+            }
+            chip_x = chip_x.saturating_add((chip_w + 2) as u16);
         }
         lines.push(Line::from(type_line));
         lines.push(Line::styled(
@@ -284,7 +300,7 @@ pub(super) fn draw_palette(f: &mut Frame, app: &App, area: Rect) {
                 " Recent searches",
                 Style::new().fg(app.accent).bold(),
             ));
-            for r in recent {
+            for r in &recent {
                 lines.push(Line::from(vec![
                     Span::styled("  ↺ ", Style::new().fg(app.accent)),
                     Span::styled(r.to_string(), Style::new().fg(Color::Gray)),
@@ -335,9 +351,41 @@ pub(super) fn draw_palette(f: &mut Frame, app: &App, area: Rect) {
         }
     }
     f.render_widget(Paragraph::new(lines), list);
+    // Click targets for the rows just rendered (same windows as the draw).
+    let recent_len = recent.len();
+    let matches_len = matches.len();
+    app.hit_rects.extend(chip_hits);
+    if search {
+        for idx in 0..recent_len {
+            let y = list.y + 3 + idx as u16;
+            if y < list.bottom() {
+                app.hit_rects.push(HitRect {
+                    rect: Rect::new(list.x, y, list.width, 1),
+                    target: HitTarget::RecentRow(idx),
+                });
+            }
+        }
+    } else if typing_args {
+        record_body(
+            app,
+            Rect::new(list.x, list.y, list.width, 1),
+            HitTarget::PaletteRow(usize::MAX),
+        );
+    } else if matches_len > 0 {
+        let sel = app.cycling().then_some(app.cmd_sel);
+        let visible = MAX_ROWS.min(list.height as usize);
+        let start = sel.map_or(0, |s| (s + 1).saturating_sub(visible));
+        let end = matches_len.min(start + visible);
+        for i in start..end {
+            app.hit_rects.push(HitRect {
+                rect: Rect::new(list.x, list.y + (i - start) as u16, list.width, 1),
+                target: HitTarget::PaletteRow(i),
+            });
+        }
+    }
 }
 
-pub(super) fn draw_menu(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_menu(f: &mut Frame, app: &mut App, area: Rect) {
     let items = &app.menu_items;
     if items.is_empty() {
         return;
@@ -431,9 +479,18 @@ pub(super) fn draw_menu(f: &mut Frame, app: &App, area: Rect) {
         })
         .collect();
     f.render_widget(Paragraph::new(lines), inner);
+    // Rows map through the same scroll window (`start`) the draw used.
+    let total = app.menu_items.len();
+    let end = total.min(start + visible);
+    for i in start..end {
+        app.hit_rects.push(HitRect {
+            rect: Rect::new(inner.x, inner.y + (i - start) as u16, inner.width, 1),
+            target: HitTarget::MenuRow(i),
+        });
+    }
 }
 
-pub(super) fn draw_confirm(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_confirm(f: &mut Frame, app: &mut App, area: Rect) {
     let name = app.pending_delete.as_deref().unwrap_or_default();
     let msg = format!(" Delete playlist \u{201c}{name}\u{201d}? ");
     let w = (msg.chars().count() as u16 + 4).max(34);
@@ -460,9 +517,28 @@ pub(super) fn draw_confirm(f: &mut Frame, app: &App, area: Rect) {
         ),
         popup,
     );
+    // The red `y` span on the second line, centred like the paragraph.
+    let inner_w = popup.width.saturating_sub(2) as usize;
+    let line_w = cell_width(" y ")
+        + cell_width(" delete   ")
+        + cell_width(" any other key ")
+        + cell_width(" cancel");
+    let inner = Rect::new(
+        popup.x + 1 + ((inner_w.saturating_sub(line_w)) / 2) as u16,
+        popup.y + 2,
+        popup.width.saturating_sub(2),
+        1,
+    );
+    record_span(
+        app,
+        inner,
+        inner.x,
+        cell_width(" y "),
+        HitTarget::ConfirmYes,
+    );
 }
 
-pub(super) fn draw_artist_picker(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_artist_picker(f: &mut Frame, app: &mut App, area: Rect) {
     let n = app.artist_opts.len() as u16;
     let widest = app
         .artist_opts
@@ -505,9 +581,22 @@ pub(super) fn draw_artist_picker(f: &mut Frame, app: &App, area: Rect) {
         ),
         popup,
     );
+    let total = app.artist_opts.len();
+    let end = total.min(start + visible);
+    for i in start..end {
+        app.hit_rects.push(HitRect {
+            rect: Rect::new(
+                popup.x + 1,
+                popup.y + 1 + (i - start) as u16,
+                popup.width.saturating_sub(2),
+                1,
+            ),
+            target: HitTarget::ArtistRow(i),
+        });
+    }
 }
 
-pub(super) fn draw_collection_picker(f: &mut Frame, app: &App, area: Rect) {
+pub(super) fn draw_collection_picker(f: &mut Frame, app: &mut App, area: Rect) {
     let n = app.picks.len();
     let w = area.width.min(78);
     let h = (n as u16).saturating_add(3).min(area.height);
@@ -560,4 +649,17 @@ pub(super) fn draw_collection_picker(f: &mut Frame, app: &App, area: Rect) {
         ),
         popup,
     );
+    let total = app.picks.len();
+    let end = total.min(start + visible);
+    for i in start..end {
+        app.hit_rects.push(HitRect {
+            rect: Rect::new(
+                popup.x + 1,
+                popup.y + 1 + (i - start) as u16,
+                popup.width.saturating_sub(2),
+                1,
+            ),
+            target: HitTarget::CollectionRow(i),
+        });
+    }
 }

@@ -254,7 +254,11 @@ pub(super) fn help_lines(
     lines
 }
 
-pub(super) fn help_tab_bar(page: usize, width: usize, accent: Color) -> Line<'static> {
+pub(super) fn help_tab_bar(
+    page: usize,
+    width: usize,
+    accent: Color,
+) -> (Line<'static>, Vec<usize>) {
     let label = |i: usize, title: &str| format!(" {} {title} ", i + 1);
     let full: usize = HELP_PAGES
         .iter()
@@ -264,10 +268,16 @@ pub(super) fn help_tab_bar(page: usize, width: usize, accent: Color) -> Line<'st
     let compact = full > width;
 
     let mut spans = Vec::new();
+    let mut widths = Vec::new();
     for (i, (title, _)) in HELP_PAGES.iter().enumerate() {
         if i > 0 {
             spans.push(Span::raw(" "));
         }
+        widths.push(if i == page || !compact {
+            label(i, title).chars().count()
+        } else {
+            format!(" {} ", i + 1).chars().count()
+        });
         spans.push(if i == page {
             Span::styled(
                 label(i, title),
@@ -279,7 +289,7 @@ pub(super) fn help_tab_bar(page: usize, width: usize, accent: Color) -> Line<'st
             Span::styled(label(i, title), dim())
         });
     }
-    Line::from(spans)
+    (Line::from(spans), widths)
 }
 
 pub(super) fn draw_help(f: &mut Frame, app: &mut App, area: Rect) {
@@ -291,6 +301,7 @@ pub(super) fn draw_help(f: &mut Frame, app: &mut App, area: Rect) {
         width: w,
         height: h,
     };
+    record_body(app, popup, HitTarget::HelpBody);
 
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
@@ -325,10 +336,15 @@ pub(super) fn draw_help(f: &mut Frame, app: &mut App, area: Rect) {
     let [left, right] =
         Layout::horizontal([Constraint::Min(1), Constraint::Length(2)]).areas(footer);
 
-    f.render_widget(
-        Paragraph::new(help_tab_bar(page, tabs.width as usize, app.accent)),
-        tabs,
-    );
+    let (tab_line, tab_widths) = help_tab_bar(page, tabs.width as usize, app.accent);
+    {
+        let mut x = tabs.x;
+        for (i, width) in tab_widths.iter().enumerate() {
+            record_span(app, tabs, x, *width, HitTarget::HelpTab(i));
+            x = x.saturating_add((*width + 1) as u16);
+        }
+    }
+    f.render_widget(Paragraph::new(tab_line), tabs);
     f.render_widget(
         Paragraph::new(Line::styled("─".repeat(rule.width as usize), dim())),
         rule,

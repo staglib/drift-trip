@@ -11,6 +11,7 @@ mod library;
 mod lifecycle;
 mod loading;
 mod menu;
+pub(crate) mod mouse;
 mod navigation;
 mod panels;
 mod pickers;
@@ -28,8 +29,8 @@ mod tests;
 
 pub use trip::pixel_rgb;
 pub use types::{
-    AppEvent, Level, LyricsState, MenuAction, MenuItem, Mode, PlayState, SearchKind, SixelImage,
-    Sleep, Status, View, NO_KEY,
+    AppEvent, ClickIdentity, HitRect, HitTarget, Level, LyricsState, MenuAction, MenuItem, Mode,
+    PlayState, SearchKind, SixelImage, Sleep, Status, View, NO_KEY,
 };
 
 use std::collections::HashSet;
@@ -116,6 +117,11 @@ pub struct App {
     pub pick_sel: usize,
     pub pick_title: String,
     pub pending_delete: Option<String>,
+    /// Clickable surfaces recorded by the last draw, in z-order.
+    pub hit_rects: Vec<HitRect>,
+    last_click: Option<ClickIdentity>,
+    /// Active seek/volume drag: target plus the bar rect from button-down.
+    drag: Option<(HitTarget, ratatui::layout::Rect)>,
     pub help_scroll: usize,
     pub help_page: usize,
     pub lyrics: LyricsState,
@@ -285,6 +291,9 @@ impl App {
             pick_sel: 0,
             pick_title: String::new(),
             pending_delete: None,
+            hit_rects: Vec::new(),
+            last_click: None,
+            drag: None,
             help_scroll: 0,
             help_page: 0,
             lyrics: LyricsState::Idle,

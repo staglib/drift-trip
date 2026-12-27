@@ -429,6 +429,10 @@ pub struct Ui {
     pub visualizer: bool,
     /// Layouts 2 and 3: the status bar at the bottom.
     pub status_bar: bool,
+    /// Mouse support: wheel scrolling, click-to-select, double-click to
+    /// play/open, clickable tabs. Off restores the terminal's own text
+    /// selection and wheel handling entirely.
+    pub mouse: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -452,6 +456,7 @@ impl Default for Ui {
             side_panel: true,
             visualizer: true,
             status_bar: true,
+            mouse: true,
         }
     }
 }

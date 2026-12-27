@@ -298,11 +298,12 @@ pub(super) fn track_duration(app: &App, track: &Track) -> f64 {
 /* Progress bar, with elapsed time on the left and time left on the right. */
 pub(super) fn draw_progress(
     f: &mut Frame,
-    app: &App,
+    app: &mut App,
     track: &Track,
     bar_row: Rect,
     time_row: Rect,
 ) {
+    record_body(app, bar_row, HitTarget::SeekBar);
     // the player doesn't always know the length yet, fall back to the track's
     let duration = track_duration(app, track);
     let position = app.position.max(0.0);

@@ -1,7 +1,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::{is_ctrl, menu_item, App, MenuAction, MenuItem, Mode, View, NO_KEY};
-use crate::app::command::DownloadTarget;
+use super::{is_ctrl, menu_item, App, MenuAction, MenuItem, Mode, SearchKind, View, NO_KEY};
+use crate::app::command::{Amount, DownloadTarget};
 
 impl App {
     /// `G`: open the context menu for whatever is highlighted.
@@ -252,6 +252,36 @@ impl App {
             MenuAction::ClearQueue => self.clear_queue(),
             MenuAction::SaveQueue => self.prefill_command("save "),
             MenuAction::OpenPlaylist => self.open_selected_playlist(),
+            MenuAction::TogglePause => self.toggle_pause(),
+            MenuAction::NextTrack => self.next(),
+            MenuAction::PrevTrack => self.prev(),
+            MenuAction::SeekBack => self.seek(Amount::Delta(-self.seek_step)),
+            MenuAction::SeekForward => self.seek(Amount::Delta(self.seek_step)),
+            MenuAction::VolumeUp => self.set_volume(Amount::Delta(self.volume_step)),
+            MenuAction::VolumeDown => self.set_volume(Amount::Delta(-self.volume_step)),
+            MenuAction::ShuffleToggle => self.toggle_shuffle(),
+            MenuAction::RepeatCycle => self.cycle_repeat(),
+            MenuAction::LyricsPanelToggle => self.lyrics_panel = !self.lyrics_panel,
+            MenuAction::LyricsOpen => self.open_lyrics(),
+            MenuAction::LayoutCycle => self.set_layout(None),
+            MenuAction::TripToggle => self.toggle_trip(),
+            MenuAction::HelpOpen => self.open_help(),
+            MenuAction::SearchOpen => {
+                if self.filterable() {
+                    self.mode = Mode::Filter;
+                } else {
+                    self.cmd_buf.clear();
+                    self.cmd_search = true;
+                    self.search_kind = SearchKind::Songs;
+                    self.enter_command_mode();
+                }
+            }
+            MenuAction::CommandOpen => {
+                self.cmd_buf.clear();
+                self.cmd_search = false;
+                self.enter_command_mode();
+            }
+            MenuAction::QuitApp => self.should_quit = true,
         }
     }
 
