@@ -304,7 +304,7 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
                 Some(effect) => TripArg::Effect(effect),
                 None => {
                     return Err(format!(
-                        ":trip expects tunnel|vortex|kaleido|plasma|fractal|mandelbrot|julia|off, got '{other}'"
+                        ":trip expects tunnel|vortex|kaleido|plasma|fractal|mandelbrot|julia|scene|off, got '{other}'"
                     ))
                 }
             },

@@ -29,13 +29,22 @@ navigation.
 
 ## Trip visualizer
 
-Press `V` or type `:trip` for seven effects, drawn as ASCII
+Press `V` or type `:trip` for eight effects, drawn as ASCII
 characters whose density follows brightness and whose colour follows
 the palette:
 
 - `1` tunnel, `2` vortex, `3` kaleidoscope, `4` plasma,
   `5` fractal (morphing dendrite Julia), `6` Mandelbrot set,
-  `7` Julia spiral set
+  `7` Julia spiral set, `8` Scene
+
+Scene (`8` or `:trip scene`) shows one of 78 live ASCII scenes (dragon,
+highway, kraken, ...) from the asciiwm renderer, which is vendored and
+compiled into Drift with no external dependency. Audio levels drive the
+scene's pointer instead of the mouse, `t` cycles scenes, and it
+auto-cycles every 5 minutes by default (`[asciiwm]` in `config.toml`).
+The scene is rendered on an aspect-correct, supersampled grid so it
+keeps the 7:12 character proportions of the original Plasma wallpaper
+at any terminal size.
 
 `t`/`Tab` cycles effects, `p` cycles colour palettes (rainbow, fire,
 ocean, neon — they also auto-cycle about every 10 seconds while
@@ -49,9 +58,15 @@ Starting values live under `[trip]` in `config.toml`:
 
 ```toml
 [trip]
-effect = "tunnel"   # tunnel|vortex|kaleido|plasma|fractal|mandelbrot|julia
+effect = "tunnel"   # tunnel|vortex|kaleido|plasma|fractal|mandelbrot|julia|scene
 palette = "rainbow" # rainbow|fire|ocean|neon
 speed = 1.0         # 0.25 to 4
+
+[asciiwm]
+enabled = false     # Scene effect (on automatically when effect = "scene")
+command = ""        # override renderer executable; empty uses the embedded copy
+scene = "dragon"    # starting scene among the 78 built-in scenes
+auto_cycle = 300    # seconds between scene changes; 0 disables
 ```
 
 See [docs/display.md](docs/display.md) for details.

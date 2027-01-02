@@ -173,13 +173,25 @@ bars = 32
 [trip]
 # Fullscreen trip visualizer (V or :trip; t cycles effects in trip mode,
 # p cycles palettes). effect is one of: tunnel, vortex, kaleido, plasma,
-# fractal, mandelbrot or julia.
+# fractal, mandelbrot, julia or scene (asciiwm renderer).
 # palette is one of: rainbow, fire, ocean, neon. speed is a multiplier
 # (0.25 to 4); , and . change it while tripping. Levels come from cava
 # when [visualizer] enabled = true, otherwise a built-in animated source.
 effect = \"tunnel\"
 palette = \"rainbow\"
 speed = 1.0
+
+[asciiwm]
+# Use the asciiwm Plasma wallpaper renderer as a trip effect (effect = \"scene\"
+# or press 8 in trip mode). The renderer runs as a separate process and is
+# driven by audio levels, not the mouse. Auto-cycles scenes every 300s.
+enabled = false
+# Path to asciiwm-renderer or asciiwm-renderer-v3 (empty = auto-detect).
+command = \"\"
+# Starting scene (e.g. dragon, matrix, blackhole).
+scene = \"dragon\"
+# Seconds between scene changes (0 disables).
+auto_cycle = 300
 
 # Run a program when something happens, for example a desktop notification when
 # a new song starts. Add one [[hooks]] block per program. {{name}} in args is

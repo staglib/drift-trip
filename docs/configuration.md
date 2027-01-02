@@ -54,9 +54,15 @@ command = "cava"      # the cava executable
 bars = 32             # how many bars cava computes, 1 to 256
 
 [trip]
-effect = "tunnel"     # fullscreen trip visualizer (V or :trip): tunnel, vortex, kaleido, plasma, fractal, mandelbrot or julia
+effect = "tunnel"     # fullscreen trip visualizer (V or :trip): tunnel, vortex, kaleido, plasma, fractal, mandelbrot, julia or scene
 palette = "rainbow"   # rainbow, fire, ocean or neon (p cycles palettes while tripping)
 speed = 1.0           # animation speed multiplier, 0.25 to 4 (, and . change it while tripping)
+
+[asciiwm]
+enabled = false       # Scene effect (effect = "scene" or 8 in trip mode); on by default when trip.effect = "scene"
+command = ""          # override the renderer executable; empty uses the embedded copy (extracted to ~/.cache/drift)
+scene = "dragon"      # starting scene, one of 78 names (dragon, highway, kraken, ...)
+auto_cycle = 300      # seconds between scene changes in Scene mode; 0 disables
 
 [local]
 enabled = true                 # scan the music folder and list it as a playlist

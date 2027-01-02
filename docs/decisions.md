@@ -2,6 +2,11 @@
 
 Append-only. Newest first. One entry per decision.
 
+## 2026-12-27 — Project closed out (retired); installed fork remains for manual use
+- Why: owner instructed closeout after the mouse manual terminal test passed (search, then right-click on a song row opens the centred G menu; "that works good"). Development is retired; `~/.local/bin/drift` (1.8.0, mouse default on) stays installed for manual use. Phase 3 and the optional `cava` install are dropped in BACKLOG. No code changed in the closeout; shipped code was already published to `staglib/drift-trip` at `e0500a4` (re-verified by `git ls-remote` at closeout), and this folder has no git repo — closeout docs are uncommitted vault records.
+- Revisit if: the owner reopens Drift development. That needs a new approval; BACKLOG's dropped Phase 3 / cava items (with the design doc) are the starting points.
+- Record: `docs/closeout-2026-12-27.md` (claims table, residual risk including the never-rerun PTY smoke, rollback).
+
 ## 2026-12-27 — Phase 2 mouse controls implemented (approved after Phase 1 test)
 - Why: testing Phase 1 showed the gaps the owner cared about most were exactly the deferred Phase 2 items — bottom-bar glyphs inert, volume ignoring the wheel, no off-row right-click menu. Owner approved Phase 2 same day. Implemented: play/pause/shuffle/repeat glyphs, seek + volume click/drag and volume wheel across layouts 1/2/3 (all three bar renderings), menu/picker/palette clicking incl. search-kind chips and recents, Help tabs, confirm-delete/info closings, and the off-row right-click global commands menu (new `MenuAction` variants through the existing `run_menu`/centred renderer; keyboard `G` unchanged). 219 tests pass (21 mouse tests).
 - Alternatives considered: cursor-anchored right-click popup — deferred polish, needs new placement/clamping and would be the one visual change; centred reuse ships now. Queue-sidebar rows and lyric-line click-to-seek remain deferred (wrap-aware math / missing per-row timestamps, design §9.3/§10.2).

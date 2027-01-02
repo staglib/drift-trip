@@ -358,6 +358,7 @@ pub fn pixel_rgb(px: usize, py: usize, w: usize, h: usize, p: &FrameParams) -> R
             };
             (v, t * 40.0 + v * 280.0 + r * 50.0)
         }
+        TripEffect::Scene => (0.0, 0.0),
     };
 
     let mut bright = 0.22 + 0.78 * v;
@@ -452,6 +453,7 @@ impl App {
     pub(super) fn close_trip(&mut self) {
         self.mode = Mode::Normal;
         self.trip.reset_clock();
+        self.asciiwm = None;
     }
 
     pub(super) fn cycle_trip(&mut self, delta: isize) {
@@ -474,13 +476,27 @@ impl App {
     pub fn trip_begin(&mut self, now: Instant) -> FrameParams {
         let live = self.cava_levels();
         let playing = self.play_state == PlayState::Playing;
-        self.trip.begin(now, playing, live.as_deref())
+        let params = self.trip.begin(now, playing, live.as_deref());
+        if self.trip.effect == TripEffect::Scene {
+            let levels = live.unwrap_or_else(|| synthetic_levels(params.phase, playing));
+            *self
+                .asciiwm_levels
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = levels;
+        }
+        params
     }
 
     pub(super) fn key_trip(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q' | 'V') => self.close_trip(),
-            KeyCode::Tab | KeyCode::Char('t') => self.cycle_trip(1),
+            KeyCode::Tab | KeyCode::Char('t') => {
+                if self.trip.effect == TripEffect::Scene {
+                    let _ = self.advance_asciiwm_scene();
+                } else {
+                    self.cycle_trip(1);
+                }
+            }
             KeyCode::BackTab | KeyCode::Char('T') => self.cycle_trip(-1),
             KeyCode::Char('1') => self.set_trip_effect(TripEffect::Tunnel),
             KeyCode::Char('2') => self.set_trip_effect(TripEffect::Vortex),
@@ -489,6 +505,7 @@ impl App {
             KeyCode::Char('5') => self.set_trip_effect(TripEffect::Fractal),
             KeyCode::Char('6') => self.set_trip_effect(TripEffect::Mandelbrot),
             KeyCode::Char('7') => self.set_trip_effect(TripEffect::Julia),
+            KeyCode::Char('8') => self.set_trip_effect(TripEffect::Scene),
             KeyCode::Char('p') => self.cycle_trip_palette(),
             KeyCode::Char(',') => {
                 self.trip.speed = (self.trip.speed / 1.25).clamp(0.25, 4.0);
@@ -714,7 +731,15 @@ mod tests {
 
     #[test]
     fn every_effect_produces_varied_pixels() {
-        for effect in TripEffect::ALL {
+        for effect in [
+            TripEffect::Tunnel,
+            TripEffect::Vortex,
+            TripEffect::Kaleido,
+            TripEffect::Plasma,
+            TripEffect::Fractal,
+            TripEffect::Mandelbrot,
+            TripEffect::Julia,
+        ] {
             let p = params(effect, 4.2, [0.6, 0.5, 0.3], 0.5);
             let colors: std::collections::HashSet<Rgb> = (0..30)
                 .flat_map(|py| (0..60).map(move |px| pixel_rgb(px, py, 60, 30, &p)))

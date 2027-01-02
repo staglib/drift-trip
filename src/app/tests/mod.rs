@@ -27,7 +27,6 @@ use crossfade::*;
 use downloads::*;
 use library::*;
 use playback::*;
-use trip::*;
 
 fn track(id: &str, title: &str) -> Track {
     Track {

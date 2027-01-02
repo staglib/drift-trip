@@ -35,7 +35,9 @@ pub use types::{
 
 use std::collections::HashSet;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 
+use crate::media::asciiwm::AsciiWm;
 use crate::media::cava::Cava;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -185,6 +187,8 @@ pub struct App {
     scrobbler: Option<Scrobbler>,
     hooks: Hooks,
     cava: Option<Cava>,
+    pub asciiwm: Option<AsciiWm>,
+    asciiwm_levels: Arc<Mutex<Vec<f32>>>,
     pub trip: trip::TripState,
     hooked_state: PlayState,
     owns_session: bool,
@@ -235,6 +239,7 @@ impl App {
         } else {
             (None, None)
         };
+        let asciiwm_levels = Arc::new(Mutex::new(Vec::new()));
         let warning = cfg_warning
             .or(store_warning)
             .or(history_warning)
@@ -354,6 +359,8 @@ impl App {
             scrobbler,
             hooks,
             cava,
+            asciiwm: None,
+            asciiwm_levels,
             trip: trip::TripState::new(
                 cfg.trip.effect,
                 cfg.trip.palette,

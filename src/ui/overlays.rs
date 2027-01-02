@@ -167,7 +167,7 @@ pub(super) const CMD_INFO: &[(&str, &str)] = &[
     ("lyrics", "show or hide the lyrics panel"),
     (
         "trip",
-        "fullscreen trip visualizer  ·  trip [tunnel|vortex|kaleido|plasma|fractal|mandelbrot|julia|off]",
+        "fullscreen trip visualizer  ·  trip [tunnel|vortex|kaleido|plasma|fractal|mandelbrot|julia|scene|off]",
     ),
     ("layout", "switch screen layout: layout 1, 2 or 3, or cycle"),
     ("scan", "rescan your music folder for local songs"),

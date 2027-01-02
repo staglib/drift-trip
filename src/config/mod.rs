@@ -502,6 +502,49 @@ pub struct Visualizer {
     pub bars: usize,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct AsciiWm {
+    pub enabled: bool,
+    pub command: String,
+    pub scene: String,
+    #[allow(dead_code)]
+    pub scenes_dir: String,
+    pub auto_cycle: u64,
+}
+
+impl Default for AsciiWm {
+    fn default() -> Self {
+        AsciiWm {
+            enabled: false,
+            command: String::new(),
+            scene: "dragon".into(),
+            scenes_dir: String::new(),
+            auto_cycle: 300,
+        }
+    }
+}
+
+impl AsciiWm {
+    fn sanitize(&mut self) -> Option<String> {
+        let mut problems = Vec::new();
+        if self.scene.trim().is_empty() {
+            self.scene = AsciiWm::default().scene;
+            problems.push("scene must not be empty; using dragon".to_string());
+        } else {
+            self.scene = self.scene.trim().to_string();
+        }
+        if self.auto_cycle > 0 && self.auto_cycle < 10 {
+            problems.push(format!(
+                "auto_cycle {} too small; using 10",
+                self.auto_cycle
+            ));
+            self.auto_cycle = 10;
+        }
+        (!problems.is_empty()).then(|| format!("config.toml [asciiwm]: {}", problems.join("; ")))
+    }
+}
+
 impl Default for Visualizer {
     fn default() -> Self {
         Visualizer {
@@ -546,10 +589,11 @@ pub enum TripEffect {
     Fractal,
     Mandelbrot,
     Julia,
+    Scene,
 }
 
 impl TripEffect {
-    pub const ALL: [TripEffect; 7] = [
+    pub const ALL: [TripEffect; 8] = [
         TripEffect::Tunnel,
         TripEffect::Vortex,
         TripEffect::Kaleido,
@@ -557,6 +601,7 @@ impl TripEffect {
         TripEffect::Fractal,
         TripEffect::Mandelbrot,
         TripEffect::Julia,
+        TripEffect::Scene,
     ];
 
     pub fn name(self) -> &'static str {
@@ -568,6 +613,7 @@ impl TripEffect {
             TripEffect::Fractal => "fractal",
             TripEffect::Mandelbrot => "mandelbrot",
             TripEffect::Julia => "julia",
+            TripEffect::Scene => "scene",
         }
     }
 
@@ -580,6 +626,7 @@ impl TripEffect {
             "fractal" | "dendrite" => Some(TripEffect::Fractal),
             "mandelbrot" | "mandel" => Some(TripEffect::Mandelbrot),
             "julia" | "galaxy" => Some(TripEffect::Julia),
+            "scene" | "ascii" | "asciiwm" => Some(TripEffect::Scene),
             _ => None,
         }
     }
@@ -679,6 +726,7 @@ pub struct Config {
     pub artist: Artist,
     pub ui: Ui,
     pub visualizer: Visualizer,
+    pub asciiwm: AsciiWm,
     pub trip: Trip,
     pub discord: Discord,
     pub lastfm: Lastfm,
@@ -727,6 +775,7 @@ impl Config {
                 let layout_warning = [
                     c.ui.sanitize(),
                     c.visualizer.sanitize(),
+                    c.asciiwm.sanitize(),
                     c.trip.sanitize(),
                     c.crossfade.sanitize(),
                 ];

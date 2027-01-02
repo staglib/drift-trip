@@ -56,7 +56,7 @@ pub(super) const HELP_PLAY: HelpEntries = &[
     ),
     (
         "V  or  :trip",
-        "fullscreen trip visualizer: t/Tab cycles tunnel, vortex, kaleido, plasma, fractal, mandelbrot and julia (or 1-7), p palette, , . speed, Esc exits",
+        "fullscreen trip visualizer: t/Tab cycles tunnel, vortex, kaleido, plasma, fractal, mandelbrot, julia and scene (or 1-8), p palette, , . speed, Esc exits",
     ),
     (
         "ga  or  :artist",

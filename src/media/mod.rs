@@ -1,3 +1,4 @@
+pub mod asciiwm;
 pub mod cava;
 pub mod cover;
 pub mod download;

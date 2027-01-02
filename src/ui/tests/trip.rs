@@ -1,5 +1,26 @@
 use super::*;
+use crate::ui::trip::sample_block;
 use std::collections::HashSet;
+
+#[test]
+fn sample_block_keeps_bright_thin_details() {
+    let cell = |ch: u8, rgb: [u8; 3]| -> u32 {
+        u32::from(ch) << 24 | u32::from(rgb[0]) << 16 | u32::from(rgb[1]) << 8 | u32::from(rgb[2])
+    };
+    // 2x2 block: one bright '@' roof-edge cell over dim '=' rows.
+    let cells = vec![
+        cell(b'@', [250, 40, 100]),
+        cell(b'=', [30, 30, 80]),
+        cell(b'=', [30, 30, 80]),
+        cell(b' ', [0, 0, 0]),
+    ];
+    let (ch, rgb) = sample_block(&cells, 2, 0, 2, 0, 2);
+    assert_eq!(ch, '@');
+    assert!(rgb[0] > 150, "bright red preserved: {rgb:?}");
+    // All-space block stays blank.
+    let blank = vec![cell(b' ', [0, 0, 0]); 4];
+    assert_eq!(sample_block(&blank, 2, 0, 2, 0, 2), (' ', [0, 0, 0]));
+}
 
 #[test]
 fn ascii_glyph_uses_strongest_channel() {
